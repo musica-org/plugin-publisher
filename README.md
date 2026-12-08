@@ -1,0 +1,33 @@
+# Musica Plugin Publisher
+
+Publish a [Musica](https://github.com/musica-org/musica) plugin to the
+[plugin catalog](https://github.com/musica-org/plugins), so people find it
+in Musica's **get new plugins** page. Work in progress: see [PLAN.md](PLAN.md).
+
+What it does now: pick a plugin (from Musica's plugins folder, or any
+folder), see whether the catalog will take it (`plugin.json`, Lua errors,
+links, sizes), fill in the catalog details, save the zip and copy the
+catalog entry. Signing in with GitHub, making the release and opening the
+pull request from here come next.
+
+## Build
+Musica is a git submodule, so clone with it:
+
+```sh
+git clone --recurse-submodules https://github.com/musica-org/plugin-publisher.git
+```
+
+Then, with Qt 6.5 or newer (Quick, Svg, Widgets and Network), CMake, Ninja
+and a C compiler:
+
+```sh
+cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug
+cmake --build build
+./build/musica-plugin-publisher
+```
+
+To build against a Musica checkout with changes that aren't pushed yet, add
+`-DMUSICA_SOURCE_DIR=/path/to/musica` to the first command.
+
+## License
+MIT, like Musica: see [LICENSE](LICENSE).
