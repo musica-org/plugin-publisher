@@ -308,8 +308,82 @@ ApplicationWindow {
                 text: app.message
                 color: app.messageIsError ? Theme.errorText : Theme.textPrimary
             }
+
+            // Publishing: GitHub first
+            SectionHeading { text: qsTr("publish"); topPadding: Theme.get("Publisher.section.top", 16) }
             Line {
-                text: qsTr("Publishing from here (GitHub sign-in, the release and the pull request) comes next. Until then: put the zip in a release of your plugin's repository, paste its link above, and add the entry to musica-org/plugins in a pull request.")
+                visible: GitHub.state === "signedOut" || GitHub.state === "starting"
+                text: qsTr("Sign in with GitHub to publish: the plugin's code and its zip go to a repository of yours, and the catalog gets a pull request from you. Musica Plugin Publisher only asks to work with public repositories, and forgets the sign-in when it closes.")
+            }
+            Column { // waiting for the code to be entered
+                visible: GitHub.state === "waiting"
+                width: parent.width
+                spacing: Theme.get("Publisher.signIn.spacing", 12)
+                Line { text: qsTr("Enter this code on GitHub (it's copied, and the page is open in your browser):") }
+                TextEdit {
+                    text: GitHub.userCode
+                    readOnly: true
+                    selectByMouse: true
+                    color: Theme.textPrimary
+                    selectionColor: Theme.accent
+                    selectedTextColor: Theme.textOnAccent
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.fontSection
+                    font.letterSpacing: Theme.get("Publisher.signIn.codeSpacing", 4)
+                }
+                Line { text: qsTr("Waiting for you to approve it on %1...").arg(GitHub.verificationUri) }
+            }
+            Row { // signed in
+                visible: GitHub.state === "signedIn"
+                spacing: Theme.get("Publisher.signIn.spacing", 12)
+                Image {
+                    width: Theme.get("Publisher.signIn.avatar", 40)
+                    height: width
+                    sourceSize: Qt.size(width * 2, height * 2)
+                    source: GitHub.avatarUrl
+                    asynchronous: true
+                }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: GitHub.displayName !== "" ? qsTr("signed in as %1 (%2)").arg(GitHub.displayName).arg(GitHub.login)
+                                                    : qsTr("signed in as %1").arg(GitHub.login)
+                    color: Theme.textPrimary
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.fontField
+                }
+            }
+            Line {
+                visible: GitHub.state === "failed"
+                text: GitHub.error
+                color: Theme.errorText
+            }
+            Row {
+                spacing: Theme.get("Publisher.buttonSpacing", 12)
+                PillButton {
+                    visible: GitHub.state === "signedOut" || GitHub.state === "starting" || GitHub.state === "failed"
+                    enabled: GitHub.state !== "starting"
+                    accent: true
+                    text: GitHub.state === "starting" ? qsTr("asking GitHub...") : qsTr("sign in with GitHub")
+                    onClicked: GitHub.signIn()
+                }
+                PillButton {
+                    visible: GitHub.state === "waiting"
+                    text: qsTr("open the page again")
+                    onClicked: GitHub.openVerificationPage()
+                }
+                PillButton {
+                    visible: GitHub.state === "waiting"
+                    text: qsTr("cancel")
+                    onClicked: GitHub.cancel()
+                }
+                PillButton {
+                    visible: GitHub.state === "signedIn"
+                    text: qsTr("sign out")
+                    onClicked: GitHub.signOut()
+                }
+            }
+            Line {
+                text: qsTr("Making the release and opening the pull request from here come next. Until then: put the zip in a release of your plugin's repository, paste its link above, and add the entry to musica-org/plugins in a pull request.")
             }
         }
     }
