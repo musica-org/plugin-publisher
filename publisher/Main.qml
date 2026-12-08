@@ -222,10 +222,9 @@ ApplicationWindow {
             Repeater {
                 model: [
                     { key: "license", label: qsTr("license"), hint: qsTr("an SPDX id: MIT, GPL-3.0-or-later, ...") },
-                    { key: "homepage", label: qsTr("homepage"), hint: qsTr("https://... where people read about it (by default, its repository)") },
+                    { key: "homepage", label: qsTr("homepage"), hint: qsTr("by default, its folder in the catalog") },
                     { key: "screenshot", label: qsTr("screenshot"), hint: qsTr("optional: https://... a picture of it") },
                     { key: "musica", label: qsTr("needs Musica"), hint: qsTr("the oldest Musica it works with") },
-                    { key: "downloadUrl", label: qsTr("zip's link"), hint: qsTr("by hand for now: the zip's link in a GitHub release") },
                 ]
                 delegate: Row {
                     id: detail
@@ -263,7 +262,7 @@ ApplicationWindow {
 
             // The entry
             SectionHeading { text: qsTr("catalog entry"); topPadding: Theme.get("Publisher.section.top", 16) }
-            Line { text: qsTr("entries/%1.json in musica-org/plugins: what the pull request adds.").arg(Package.id) }
+            Line { text: qsTr("entries/%1.json in musica-org/plugins, beside the plugin's files in plugins/%1/. The catalog adds the zip's link and sha256 when it publishes it.").arg(Package.id) }
             Rectangle {
                 width: parent.width
                 height: entryText.implicitHeight + 2 * Theme.get("Publisher.entry.padding", 16)
@@ -289,7 +288,6 @@ ApplicationWindow {
                 spacing: Theme.get("Publisher.buttonSpacing", 12)
                 PillButton {
                     text: qsTr("save zip...")
-                    accent: true
                     enabled: Package.sha256 !== "" && Package.problems.length === 0
                     onClicked: saveDialog.open()
                 }
@@ -313,7 +311,7 @@ ApplicationWindow {
             SectionHeading { text: qsTr("publish"); topPadding: Theme.get("Publisher.section.top", 16) }
             Line {
                 visible: GitHub.state === "signedOut" || GitHub.state === "starting"
-                text: qsTr("Sign in with GitHub to publish: the plugin's code and its zip go to a repository of yours, and the catalog gets a pull request from you. Musica Plugin Publisher only asks to work with public repositories, and forgets the sign-in when it closes.")
+                text: qsTr("Sign in with GitHub to publish: the catalog, musica-org/plugins, gets a pull request from you with the plugin's files and its entry, made from your copy (fork) of it. Once it's reviewed and merged, it's in Musica's \"get new plugins\". Musica Plugin Publisher only asks to work with public repositories, and forgets the sign-in when it closes.")
             }
             Column { // waiting for the code to be entered
                 visible: GitHub.state === "waiting"
@@ -383,7 +381,34 @@ ApplicationWindow {
                 }
             }
             Line {
-                text: qsTr("Making the release and opening the pull request from here come next. Until then: put the zip in a release of your plugin's repository, paste its link above, and add the entry to musica-org/plugins in a pull request.")
+                visible: GitHub.state === "signedIn" && !Package.publishing && Package.pullRequestUrl === ""
+                text: Package.problems.length > 0 ? qsTr("Fix the problems in the checks above to publish it.")
+                    : Object.keys(Package.detailProblems).length > 0 ? qsTr("Fix the catalog details above to publish it.")
+                    : qsTr("Publishing opens a pull request in musica-org/plugins with plugins/%1/ and entries/%1.json. Publishing again updates it.").arg(Package.id)
+            }
+            PillButton {
+                visible: GitHub.state === "signedIn"
+                accent: true
+                enabled: !Package.publishing && Package.problems.length === 0 && Package.sha256 !== ""
+                         && Object.keys(Package.detailProblems).length === 0
+                text: Package.publishing ? Package.publishStatus
+                    : Package.pullRequestUrl !== "" ? qsTr("publish again") : qsTr("publish %1 %2").arg(Package.name).arg(Package.version)
+                onClicked: Package.publish()
+            }
+            Line {
+                visible: Package.publishError !== ""
+                text: Package.publishError
+                color: Theme.errorText
+            }
+            Line {
+                visible: Package.pullRequestUrl !== ""
+                color: Theme.textPrimary
+                font.pixelSize: Theme.fontField
+                textFormat: Text.StyledText
+                linkColor: Theme.accent
+                text: qsTr("Done: the pull request is <a href=\"%1\">%1</a>. It's in the catalog once it's reviewed and merged; to change it, fix the plugin and publish again.").arg(Package.pullRequestUrl)
+                onLinkActivated: link => Qt.openUrlExternally(link)
+                HoverHandler { cursorShape: parent.hoveredLink !== "" ? Qt.PointingHandCursor : Qt.ArrowCursor }
             }
         }
     }
