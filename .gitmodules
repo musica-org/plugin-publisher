@@ -1,0 +1,3 @@
+[submodule "third_party/musica"]
+	path = third_party/musica
+	url = https://github.com/musica-org/musica.git
