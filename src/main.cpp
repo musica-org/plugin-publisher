@@ -1,5 +1,6 @@
 #include "app/Paths.h"
 #include "app/Themes.h"
+#include "src/GitHub.h"
 #include "src/PluginPackage.h"
 
 #include <QApplication>
@@ -40,9 +41,11 @@ int main(int argc, char *argv[])
         look.show(look.valuesOf(QStringLiteral("dark")));
 
     PluginPackage package;
+    GitHub github;
 
     qmlRegisterSingletonInstance("Musica.Core", 1, 0, "Themes", &look);
     qmlRegisterSingletonInstance("Musica.Publisher", 1, 0, "Package", &package);
+    qmlRegisterSingletonInstance("Musica.Publisher", 1, 0, "GitHub", &github);
 
     QQmlApplicationEngine engine;
     engine.addImageProvider(QStringLiteral("icon"), new IconProvider(&look)); // engine owns it
