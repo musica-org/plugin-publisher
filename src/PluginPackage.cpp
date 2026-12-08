@@ -94,7 +94,16 @@ void PluginPackage::showFolder(const QString &folder) const
 
 void PluginPackage::open(const QString &folder)
 {
-    m_folder = QDir::cleanPath(localPath(folder));
+    const QString cleaned = QDir::cleanPath(localPath(folder));
+    if (cleaned != m_folder) { // another plugin: whatever was being published is dropped
+        ++m_publishGeneration;
+        m_publishing = false;
+        m_publishStatus.clear();
+        m_publishError.clear();
+        m_pullRequestUrl.clear();
+        emit publishChanged();
+    }
+    m_folder = cleaned;
     reload();
 }
 
@@ -106,6 +115,7 @@ void PluginPackage::reload()
     m_problems.clear();
     m_warnings.clear();
     m_files.clear();
+    m_fileData.clear();
     m_zip.clear();
     m_sha256.clear();
 
@@ -218,7 +228,10 @@ void PluginPackage::reload()
         m_problems.append(tr("It's %1 MB: the catalog takes up to %2 MB unpacked.")
                               .arg(QString::number(total / 1048576.0, 'f', 1)).arg(kMaxUnpacked / 1048576));
     for (const File &f : std::as_const(files))
+    {
         m_files.append(QVariantMap{{QStringLiteral("path"), f.path}, {QStringLiteral("size"), f.data.size()}});
+        m_fileData.append({f.path, f.data});
+    }
 
     // The zip: <id>/<file>, in name order, without dates, so the same files
     // always make the same zip (and the same sha256).
@@ -269,12 +282,9 @@ void PluginPackage::setDetail(const QString &key, QString &member, const QString
     emit detailsChanged();
 }
 
-void PluginPackage::setDownloadUrl(const QString &url)
+QString PluginPackage::defaultHomepage() const
 {
-    if (m_downloadUrl == url)
-        return;
-    m_downloadUrl = url;
-    emit detailsChanged();
+    return QStringLiteral("https://github.com/musica-org/plugins/tree/master/plugins/%1").arg(m_id);
 }
 
 QVariantMap PluginPackage::detailProblems() const
@@ -301,9 +311,7 @@ QByteArray PluginPackage::entryJson() const
     e.insert(QStringLiteral("description"), m_description);
     e.insert(QStringLiteral("version"), m_version);
     e.insert(QStringLiteral("license"), m_license);
-    e.insert(QStringLiteral("homepage"), m_homepage);
-    e.insert(QStringLiteral("download"), m_downloadUrl);
-    e.insert(QStringLiteral("sha256"), m_sha256);
+    e.insert(QStringLiteral("homepage"), m_homepage.isEmpty() ? defaultHomepage() : m_homepage);
     e.insert(QStringLiteral("musica"), m_musica);
     e.insert(QStringLiteral("api"), m_api);
     e.insert(QStringLiteral("permissions"), QJsonArray::fromStringList(m_permissions));
@@ -313,8 +321,7 @@ QByteArray PluginPackage::entryJson() const
     // write it in order by hand.
     static const QStringList order = {
         QStringLiteral("id"), QStringLiteral("name"), QStringLiteral("author"), QStringLiteral("description"),
-        QStringLiteral("version"), QStringLiteral("license"), QStringLiteral("homepage"), QStringLiteral("download"),
-        QStringLiteral("sha256"), QStringLiteral("musica"), QStringLiteral("api"), QStringLiteral("permissions"),
+        QStringLiteral("version"), QStringLiteral("license"), QStringLiteral("homepage"), QStringLiteral("musica"), QStringLiteral("api"), QStringLiteral("permissions"),
         QStringLiteral("screenshot")};
     QByteArray out = "{\n";
     bool first = true;

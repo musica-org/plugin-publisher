@@ -42,6 +42,7 @@ int main(int argc, char *argv[])
 
     PluginPackage package;
     GitHub github;
+    package.setGitHub(&github);
 
     qmlRegisterSingletonInstance("Musica.Core", 1, 0, "Themes", &look);
     qmlRegisterSingletonInstance("Musica.Publisher", 1, 0, "Package", &package);

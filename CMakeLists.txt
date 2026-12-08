@@ -38,6 +38,7 @@ qt_add_executable(musica-plugin-publisher
     src/main.cpp
     src/PluginPackage.h    src/PluginPackage.cpp
     src/GitHub.h           src/GitHub.cpp
+    src/Publish.cpp
     # From Musica
     ${M}/app/Themes.h      ${M}/app/Themes.cpp
     ${M}/app/Paths.h       ${M}/app/Paths.cpp
