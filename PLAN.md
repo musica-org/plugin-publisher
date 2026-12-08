@@ -5,11 +5,12 @@ plugin to the [plugin catalog](https://github.com/musica-org/plugins), so
 people find it in Musica's **get new plugins** page, without knowing how the
 catalog works: **Musica Plugin Publisher** (`musica-plugin-publisher`).
 
-What publishing a plugin takes, by hand (the catalog's README): pack the
-plugin's folder as `<id>.zip`, put the zip in a GitHub release, write
-`entries/<id>.json` with the zip's sha256 and the plugin's version, api and
-permissions, fork the catalog and open a pull request. The publisher does all
-of it from one window.
+What publishing a plugin takes, by hand (the catalog's README): fork the
+catalog, copy the plugin's folder to `plugins/<id>/`, write
+`entries/<id>.json` with the plugin's version, api and permissions and the
+catalog details, and open a pull request. Once it's merged, the catalog's CI
+packs the zip and publishes it. The publisher does all of it from one
+window.
 
 Decisions:
 - **A standalone tool in its own repository** (`musica-org/plugin-publisher`),
@@ -23,10 +24,11 @@ Decisions:
   approve it on github.com. It needs a GitHub OAuth App owned by musica-org
   with the device flow turned on; its client ID is public and built in (no
   secret). The token asks for `public_repo` only and is kept for the session.
-- **The plugin's code goes to a repository of yours**: a new public
-  `musica-plugin-<id>` (created for you), or one you already have. The
-  release (`v<version>`, with `<id>.zip`) is made there, and the catalog
-  entry points at it.
+- **Community plugins live in the catalog itself** (`plugins/<id>/` in
+  musica-org/plugins), not in their authors' repositories: no repository or
+  release of your own, and what's reviewed is what's published. The pull
+  request comes from your fork of the catalog, branch `plugin/<id>`;
+  publishing again updates the same pull request.
 - **The same checks as the catalog**, before anything is sent: the
   catalog's CI (`tools/check.py`) must pass on what the publisher sends.
 
@@ -39,12 +41,12 @@ Decisions:
 3. **Catalog details**: license (SPDX id), homepage, screenshot (optional),
    the oldest Musica it works with. Remembered per plugin.
 4. **Sign in with GitHub.**
-5. **Publish**: create or pick the repository, commit the plugin's files,
-   make the release with the zip, fork the catalog, write the entry, open the
-   pull request, and show its link.
-6. **Update**: a plugin already in the catalog (read from its published
-   `index.json`) is offered as an update: its details are filled in, the
-   version must go up, and the pull request changes the entry.
+5. **Publish**: fork the catalog (or reuse the fork), make one commit on the
+   catalog's master with `plugins/<id>/` and `entries/<id>.json` (Git data
+   API), put it on the branch `plugin/<id>`, open the pull request, and show
+   its link.
+6. **Update**: for a plugin already in the catalog the version must go up;
+   the commit replaces its files (removing ones that are gone) and entry.
 
 ## Steps
 1. **The window and the zip** (done): skeleton (Musica's look), pick a plugin, the
@@ -52,10 +54,11 @@ Decisions:
    would send. Useful on its own for publishing by hand.
 2. **GitHub sign-in** (device flow), and who you are (done; the client ID is
    Ov23ligZhSZYTUQkFRLU, in `src/GitHub.cpp`).
-3. **Repository and release**: create or pick the repository, commit the
-   files (Git data API: one commit), make the release, upload the zip.
-4. **The catalog pull request**: fork, branch, entry, pull request; updates
-   of an existing entry.
+3. **The catalog pull request** (done, waiting for a first real run): fork,
+   one commit, branch, pull request; updates of an existing entry. Needs the
+   catalog to take plugins' files (`plugins/<id>/`, packed by its CI).
+4. **Filling in the details of a plugin already in the catalog** from its
+   entry (license, homepage, screenshot).
 5. **Release builds**: Linux tarball, Windows zip from CI, as Musica's.
 
 ## Open questions

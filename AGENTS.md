@@ -30,7 +30,8 @@ cmake --build build
 
 ## Layout
 - `src/` — entry point (`main.cpp`), the plugin being published
-  (`PluginPackage`: checks, zip, catalog details and entry), signing in to
+  (`PluginPackage`: checks, zip, catalog details and entry; publishing it,
+  the pull request to the catalog, is in `Publish.cpp`), signing in to
   GitHub and its API (`GitHub`: device flow, through musica-org's OAuth App)
 - `publisher/` — the publisher's QML (module `Musica`, like Musica's, so
   Musica's QML and theme files keep their paths); Musica's shared QML is
