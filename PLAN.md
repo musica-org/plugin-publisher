@@ -50,7 +50,8 @@ Decisions:
 1. **The window and the zip** (done): skeleton (Musica's look), pick a plugin, the
    checks, catalog details, "save zip" with its sha256 and the entry it
    would send. Useful on its own for publishing by hand.
-2. **GitHub sign-in** (device flow), and who you are.
+2. **GitHub sign-in** (device flow), and who you are (done; the client ID is
+   Ov23ligZhSZYTUQkFRLU, in `src/GitHub.cpp`).
 3. **Repository and release**: create or pick the repository, commit the
    files (Git data API: one commit), make the release, upload the zip.
 4. **The catalog pull request**: fork, branch, entry, pull request; updates
