@@ -47,7 +47,7 @@ Decisions:
    version must go up, and the pull request changes the entry.
 
 ## Steps
-1. **The window and the zip**: skeleton (Musica's look), pick a plugin, the
+1. **The window and the zip** (done): skeleton (Musica's look), pick a plugin, the
    checks, catalog details, "save zip" with its sha256 and the entry it
    would send. Useful on its own for publishing by hand.
 2. **GitHub sign-in** (device flow), and who you are.
