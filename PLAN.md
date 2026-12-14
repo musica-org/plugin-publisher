@@ -38,14 +38,18 @@ Decisions:
    permissions), `main.lua` there, every `.lua` file compiles, no links,
    nothing hidden (`.git`, `.DS_Store` are left out of the zip), size limits
    (5 MB zipped, 20 MB unpacked). Problems block publishing; warnings don't.
-3. **Catalog details**: license (SPDX id), homepage, screenshot (optional),
+3. **Change it**: every field of `plugin.json` (id, name, author,
+   description, version, api, permissions as boxes), each saved in the file
+   when it's left, or the file itself in an editor; checked again after.
+   Changing the id takes the catalog details along.
+4. **Catalog details**: license (SPDX id), homepage, screenshot (optional),
    the oldest Musica it works with. Remembered per plugin.
-4. **Sign in with GitHub.**
-5. **Publish**: fork the catalog (or reuse the fork), make one commit on the
+5. **Sign in with GitHub.**
+6. **Publish**: fork the catalog (or reuse the fork), make one commit on the
    catalog's master with `plugins/<id>/` and `entries/<id>.json` (Git data
    API), put it on the branch `plugin/<id>`, open the pull request, and show
    its link.
-6. **Update**: for a plugin already in the catalog the version must go up;
+7. **Update**: for a plugin already in the catalog the version must go up;
    the commit replaces its files (removing ones that are gone) and entry.
 
 ## Steps
@@ -54,12 +58,15 @@ Decisions:
    would send. Useful on its own for publishing by hand.
 2. **GitHub sign-in** (device flow), and who you are (done; the client ID is
    Ov23ligZhSZYTUQkFRLU, in `src/GitHub.cpp`).
-3. **The catalog pull request** (done, waiting for a first real run): fork,
-   one commit, branch, pull request; updates of an existing entry. Needs the
-   catalog to take plugins' files (`plugins/<id>/`, packed by its CI).
-4. **Filling in the details of a plugin already in the catalog** from its
+3. **The catalog pull request** (done, first real run 14 December 2026:
+   musica-org/plugins#3): fork, one commit, branch, pull request; updates of
+   an existing entry.
+4. **Changing plugin.json** (done): its fields in the details, the
+   permissions as boxes, and the file itself in an editor.
+5. **Filling in the details of a plugin already in the catalog** from its
    entry (license, homepage, screenshot).
-5. **Release builds**: Linux tarball, Windows zip from CI, as Musica's.
+6. **Release builds**: Linux tarball (done, by hand), Windows zip from CI, as
+   Musica's.
 
 ## Open questions
 - [ ] Remember the sign-in between sessions (in the system's keychain:

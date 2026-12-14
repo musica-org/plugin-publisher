@@ -6,7 +6,8 @@ in Musica's **get new plugins** page. Work in progress: see [PLAN.md](PLAN.md).
 
 What it does: pick a plugin (from Musica's plugins folder, or any folder),
 see whether the catalog will take it (`plugin.json`, Lua errors, links,
-sizes), fill in the catalog details, sign in with GitHub, and publish: it
+sizes), change its `plugin.json` (each field, or the whole file), fill in
+the catalog details, sign in with GitHub, and publish: it
 opens a pull request in the catalog with the plugin's files and its entry,
 from your fork of it. Publishing again updates that pull request.
 
