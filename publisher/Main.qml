@@ -5,10 +5,11 @@ import QtCore
 import Musica.Core
 import Musica.Publisher
 
-// Musica Plugin Publisher. Step 1 (PLAN.md): pick a plugin, see the checks,
-// fill in the catalog details, save the zip and see the catalog entry it
-// makes. Drawn in Musica's look (its options pages: 36px section headings
-// at the page margin, pill buttons and fields).
+// Musica Plugin Publisher (PLAN.md): pick a plugin, see the checks, change
+// its plugin.json and fill in the catalog details, save the zip and see the
+// catalog entry it makes, sign in with GitHub and publish. Drawn in Musica's
+// look (its options pages: 36px section headings at the page margin, pill
+// buttons and fields).
 ApplicationWindow {
     id: app
     width: Theme.get("Publisher.window.width", 1200)
@@ -20,7 +21,16 @@ ApplicationWindow {
 
     property string message: ""
     property bool messageIsError: false
+    // Why the last change to plugin.json (from a field, or the whole file)
+    // wasn't saved.
+    property string editError: ""
+    property string manifestError: ""
+    // Whether plugin.json says its id (else it's the folder's name).
+    readonly property bool manifestHasId: {
+        try { return JSON.parse(Package.manifest).id !== undefined } catch (e) { return false }
+    }
     function say(text, isError) { message = text; messageIsError = isError }
+    function clearMessages() { say("", false); editError = ""; manifestError = "" }
 
     function sizeText(bytes) {
         return bytes < 1024 ? qsTr("%1 bytes").arg(bytes)
@@ -107,7 +117,7 @@ ApplicationWindow {
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: { app.say("", false); Package.open(row.modelData.folder) }
+                    onClicked: { app.clearMessages(); Package.open(row.modelData.folder) }
                 }
             }
         }
@@ -173,7 +183,7 @@ ApplicationWindow {
             Line { text: Package.folder; elide: Text.ElideMiddle; wrapMode: Text.NoWrap }
             Row {
                 spacing: Theme.get("Publisher.buttonSpacing", 12)
-                PillButton { text: qsTr("check again"); onClicked: { app.say("", false); Package.reload() } }
+                PillButton { text: qsTr("check again"); onClicked: { app.clearMessages(); Package.reload() } }
                 PillButton { text: qsTr("show folder"); onClicked: Package.showFolder(Package.folder) }
             }
 
@@ -216,11 +226,18 @@ ApplicationWindow {
                 text: qsTr("%1.zip: %2, sha256 %3").arg(Package.id).arg(app.sizeText(Package.zipSize)).arg(Package.sha256)
             }
 
-            // The catalog details
-            SectionHeading { text: qsTr("catalog details"); topPadding: Theme.get("Publisher.section.top", 16) }
-            Line { text: qsTr("What the catalog shows besides plugin.json. Remembered for this plugin.") }
+            // The details: plugin.json's, written to it, and the catalog's,
+            // remembered for the plugin.
+            SectionHeading { text: qsTr("details"); topPadding: Theme.get("Publisher.section.top", 16) }
+            Line { text: qsTr("The first ones are the plugin's plugin.json: a change is saved in it when you press Enter or leave the field, and the plugin is checked again. The catalog details after them are only for the catalog, and remembered for this plugin.") }
             Repeater {
                 model: [
+                    { key: "id", label: qsTr("id"), hint: qsTr("letters, digits, \".\", \"-\" and \"_\"; empty: the folder's name"), manifest: true },
+                    { key: "name", label: qsTr("name"), hint: qsTr("what Musica shows"), manifest: true },
+                    { key: "author", label: qsTr("author"), hint: qsTr("you"), manifest: true },
+                    { key: "description", label: qsTr("description"), hint: qsTr("what it does, in up to 300 characters"), manifest: true },
+                    { key: "version", label: qsTr("version"), hint: qsTr("like 1.0.0"), manifest: true },
+                    { key: "api", label: qsTr("plugin API"), hint: qsTr("the plugin API it's written for: 1"), manifest: true },
                     { key: "license", label: qsTr("license"), hint: qsTr("an SPDX id: MIT, GPL-3.0-or-later, ...") },
                     { key: "homepage", label: qsTr("homepage"), hint: qsTr("by default, its folder in the catalog") },
                     { key: "screenshot", label: qsTr("screenshot"), hint: qsTr("optional: https://... a picture of it") },
@@ -229,6 +246,8 @@ ApplicationWindow {
                 delegate: Row {
                     id: detail
                     required property var modelData
+                    readonly property string problem: (detail.modelData.manifest ? Package.fieldProblems[detail.modelData.key]
+                                                                                 : Package.detailProblems[detail.modelData.key]) || ""
                     spacing: Theme.get("Publisher.detail.spacing", 16)
                     Text {
                         width: Theme.get("Publisher.detail.labelWidth", 160)
@@ -242,16 +261,33 @@ ApplicationWindow {
                     Column {
                         spacing: Theme.get("Publisher.detail.hintSpacing", 4)
                         Field {
+                            // plugin.json's "id" may be missing: show it empty then.
+                            readonly property string value: detail.modelData.key === "api"
+                                ? (Package.api > 0 ? String(Package.api) : "")
+                                : detail.modelData.key === "id" && !app.manifestHasId ? ""
+                                : Package[detail.modelData.key]
                             width: Math.min(Theme.get("Publisher.detail.fieldWidth", 560),
                                             column.width - Theme.get("Publisher.detail.labelWidth", 160) - detail.spacing)
-                            text: Package[detail.modelData.key]
-                            placeholderText: detail.modelData.hint
-                            problem: Package.detailProblems[detail.modelData.key] || ""
-                            onTextEdited: Package[detail.modelData.key] = text
+                            text: value
+                            placeholderText: detail.modelData.key === "id" ? qsTr("%1 (the folder's name)").arg(Package.id)
+                                                                         : detail.modelData.hint
+                            problem: detail.problem
+                            onTextEdited: if (!detail.modelData.manifest) Package[detail.modelData.key] = text
+                            onEditingFinished: {
+                                if (!detail.modelData.manifest || text === value)
+                                    return
+                                const error = Package.setField(detail.modelData.key, text)
+                                app.editError = error
+                                if (error !== "")
+                                    text = Qt.binding(() => value)
+                            }
                         }
                         Text {
                             visible: text !== ""
-                            text: Package.detailProblems[detail.modelData.key] || ""
+                            width: Math.min(Theme.get("Publisher.detail.fieldWidth", 560),
+                                            column.width - Theme.get("Publisher.detail.labelWidth", 160) - detail.spacing)
+                            wrapMode: Text.Wrap
+                            text: detail.problem
                             color: Theme.errorText
                             font.family: Theme.fontFamily
                             font.pixelSize: Theme.fontBody
@@ -259,10 +295,115 @@ ApplicationWindow {
                     }
                 }
             }
+            // Permissions: one box each, saved in plugin.json at once.
+            Row {
+                spacing: Theme.get("Publisher.detail.spacing", 16)
+                Text {
+                    width: Theme.get("Publisher.detail.labelWidth", 160)
+                    height: Theme.get("OptionCheckBox.height", 48)
+                    verticalAlignment: Text.AlignVCenter
+                    text: qsTr("permissions")
+                    color: Theme.textPrimary
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.fontField
+                }
+                Column {
+                    Repeater {
+                        model: Package.allPermissions
+                        delegate: Row {
+                            id: permission
+                            required property string modelData
+                            readonly property var about: ({
+                                network: qsTr("network: use the internet"),
+                                library: qsTr("library: change covers, tags and playlists"),
+                                audio: qsTr("audio: change the sound")
+                            })
+                            OptionCheckBox {
+                                checked: Package.permissions.indexOf(permission.modelData) >= 0
+                                onToggled: (on) => {
+                                    const list = Package.permissions.filter(p => p !== permission.modelData)
+                                    if (on)
+                                        list.push(permission.modelData)
+                                    app.editError = Package.setField("permissions", list)
+                                }
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: permission.about[permission.modelData] || permission.modelData
+                                color: Theme.textPrimary
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.fontField
+                            }
+                        }
+                    }
+                    Text {
+                        visible: text !== ""
+                        text: Package.fieldProblems["permissions"] || ""
+                        color: Theme.errorText
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.fontBody
+                    }
+                }
+            }
+            Line {
+                visible: app.editError !== ""
+                text: app.editError
+                color: Theme.errorText
+            }
+
+            // plugin.json itself, for what the fields don't cover
+            SectionHeading { text: qsTr("plugin.json"); topPadding: Theme.get("Publisher.section.top", 16) }
+            Line { text: qsTr("The file as it is in the plugin's folder.") }
+            Rectangle {
+                width: parent.width
+                height: manifestText.implicitHeight + 2 * Theme.get("Publisher.entry.padding", 16)
+                radius: Theme.get("Publisher.entry.radius", 12)
+                color: Theme.surface
+                TextEdit {
+                    id: manifestText
+                    readonly property bool edited: text !== Package.manifest
+                    x: Theme.get("Publisher.entry.padding", 16)
+                    y: x
+                    width: parent.width - 2 * x
+                    selectByMouse: true
+                    wrapMode: TextEdit.WrapAnywhere
+                    text: Package.manifest
+                    color: Theme.textPrimary
+                    selectionColor: Theme.accent
+                    selectedTextColor: Theme.textOnAccent
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.fontBody
+                    // Typing breaks nothing: put the binding back whenever the
+                    // file changes (saved here, from a field, or reloaded).
+                    Connections {
+                        target: Package
+                        function onChanged() { manifestText.text = Qt.binding(() => Package.manifest) }
+                    }
+                }
+            }
+            Row {
+                spacing: Theme.get("Publisher.buttonSpacing", 12)
+                PillButton {
+                    text: qsTr("save plugin.json")
+                    accent: manifestText.edited
+                    enabled: manifestText.edited
+                    onClicked: app.manifestError = Package.saveManifest(manifestText.text)
+                }
+                PillButton {
+                    text: qsTr("undo changes")
+                    enabled: manifestText.edited
+                    onClicked: { app.manifestError = ""; manifestText.text = Qt.binding(() => Package.manifest) }
+                }
+            }
+            Line {
+                visible: app.manifestError !== ""
+                text: app.manifestError
+                color: Theme.errorText
+            }
 
             // The entry
             SectionHeading { text: qsTr("catalog entry"); topPadding: Theme.get("Publisher.section.top", 16) }
-            Line { text: qsTr("entries/%1.json in musica-org/plugins, beside the plugin's files in plugins/%1/. The catalog adds the zip's link and sha256 when it publishes it.").arg(Package.id) }
+            Line { text: qsTr("in musica-org/plugins/entries/%1.json, and alongside the plugin's files in /plugins/%1/. The zip's link and sha256 are added to the catalog when published.").arg(Package.id) }
             Rectangle {
                 width: parent.width
                 height: entryText.implicitHeight + 2 * Theme.get("Publisher.entry.padding", 16)
@@ -311,7 +452,7 @@ ApplicationWindow {
             SectionHeading { text: qsTr("publish"); topPadding: Theme.get("Publisher.section.top", 16) }
             Line {
                 visible: GitHub.state === "signedOut" || GitHub.state === "starting"
-                text: qsTr("Sign in with GitHub to publish: the catalog, musica-org/plugins, gets a pull request from you with the plugin's files and its entry, made from your copy (fork) of it. Once it's reviewed and merged, it's in Musica's \"get new plugins\". Musica Plugin Publisher only asks to work with public repositories, and forgets the sign-in when it closes.")
+                text: qsTr("Sign in with GitHub to publish. musica-org/plugins gets a pull request from you with the plugin's files and its entry, made from your copy (fork) of it. Once it's reviewed and merged, it's in Musica's \"get new plugins\". Musica Plugin Publisher only asks to work with public repositories, and forgets the sign-in when it closes.")
             }
             Column { // waiting for the code to be entered
                 visible: GitHub.state === "waiting"
@@ -416,7 +557,7 @@ ApplicationWindow {
     FolderDialog {
         id: folderDialog
         title: qsTr("Choose a plugin's folder")
-        onAccepted: { app.say("", false); Package.open(selectedFolder) }
+        onAccepted: { app.clearMessages(); Package.open(selectedFolder) }
     }
 
     FileDialog {

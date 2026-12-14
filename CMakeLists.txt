@@ -54,6 +54,7 @@ set(musica_qml
     ui/IconButton.qml
     ui/Dropdown.qml
     ui/ConfirmPopup.qml
+    ui/OptionCheckBox.qml
 )
 set(qml_files)
 foreach(file IN LISTS musica_qml)
