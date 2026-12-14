@@ -11,6 +11,10 @@ class GitHub;
 /// checks the catalog makes (and a few more), the zip it's sent as, and the
 /// catalog details that aren't in `plugin.json` (license, homepage, …).
 ///
+/// `plugin.json` can be changed from here, a field at a time (`setField()`)
+/// or as a whole (`saveManifest()`): it's written to the plugin's folder and
+/// the plugin is checked again.
+///
 /// The zip is made when the plugin is opened or reloaded, in memory: it's
 /// what gets checked and saved. Its folder is named after the plugin's id, as
 /// the catalog asks (`<id>/plugin.json`, …).
@@ -34,6 +38,13 @@ class PluginPackage : public QObject
     Q_PROPERTY(QString description READ description NOTIFY changed)
     Q_PROPERTY(int api READ api NOTIFY changed)
     Q_PROPERTY(QStringList permissions READ permissions NOTIFY changed)
+    /// The permissions a plugin can ask for, as Musica knows them.
+    Q_PROPERTY(QStringList allPermissions READ allPermissions CONSTANT)
+    /// plugin.json as it is in the folder ("" when there's none).
+    Q_PROPERTY(QString manifest READ manifest NOTIFY changed)
+    /// What's wrong with plugin.json, by field (id, name, author,
+    /// description, version, api, permissions); these are in `problems` too.
+    Q_PROPERTY(QVariantMap fieldProblems READ fieldProblems NOTIFY changed)
     /// What stops it from being published, and what only might be wrong.
     Q_PROPERTY(QStringList problems READ problems NOTIFY changed)
     Q_PROPERTY(QStringList warnings READ warnings NOTIFY changed)
@@ -78,6 +89,9 @@ public:
     QString description() const { return m_description; }
     int api() const { return m_api; }
     QStringList permissions() const { return m_permissions; }
+    QStringList allPermissions() const;
+    QString manifest() const { return m_manifest; }
+    QVariantMap fieldProblems() const { return m_fieldProblems; }
     QStringList problems() const { return m_problems; }
     QStringList warnings() const { return m_warnings; }
     QVariantList files() const { return m_files; }
@@ -112,6 +126,14 @@ public:
     Q_INVOKABLE void open(const QString &folder);
     /// Reads the folder again (after the plugin was changed).
     Q_INVOKABLE void reload();
+    /// Changes one field of plugin.json (id, name, author, description,
+    /// version, api, permissions), writes it and checks the plugin again; ""
+    /// or why it couldn't. An empty id is taken out (the folder's name is
+    /// used); a new id takes the catalog details along.
+    Q_INVOKABLE QString setField(const QString &key, const QVariant &value);
+    /// Replaces plugin.json with `text`, if it's a JSON object, and checks
+    /// the plugin again; "" or why it couldn't.
+    Q_INVOKABLE QString saveManifest(const QString &text);
     /// Looks at Musica's plugins folder again.
     Q_INVOKABLE void rescan();
     /// Saves the zip as `file` (a path or a file:// URL); "" or why it failed.
@@ -131,6 +153,7 @@ signals:
 private:
     void setDetail(const QString &key, QString &member, const QString &value);
     void loadDetails();
+    QString writeManifest(const QByteArray &json);
     void setPublishStatus(const QString &status);
     void publishFailed(const QString &error);
 
@@ -138,6 +161,8 @@ private:
     QString m_id, m_name, m_version, m_author, m_description;
     int m_api = 0;
     QStringList m_permissions;
+    QString m_manifest;
+    QVariantMap m_fieldProblems;
     QStringList m_problems, m_warnings;
     QVariantList m_files;
     QList<QPair<QString, QByteArray>> m_fileData; ///< path in the folder, bytes

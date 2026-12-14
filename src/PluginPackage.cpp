@@ -59,6 +59,30 @@ QString compileError(const QString &name, const QByteArray &code)
     return error;
 }
 
+// `object` as JSON that people read: one key a line, indented by `indent`,
+// the keys of `order` first in that order, then the rest by name.
+// (QJsonDocument would sort them all.)
+QByteArray orderedJson(const QJsonObject &object, const QStringList &order, const QByteArray &indent)
+{
+    QStringList keys;
+    for (const QString &key : order)
+        if (object.contains(key))
+            keys.append(key);
+    for (const QString &key : object.keys()) // sorted
+        if (!order.contains(key))
+            keys.append(key);
+    QByteArray out = "{\n";
+    for (qsizetype i = 0; i < keys.size(); ++i) {
+        // A value alone isn't a JSON document: write it in a list, drop [ ].
+        QByteArray value = QJsonDocument(QJsonArray{object.value(keys[i])}).toJson(QJsonDocument::Compact);
+        QByteArray name = QJsonDocument(QJsonArray{keys[i]}).toJson(QJsonDocument::Compact);
+        out += indent + name.mid(1, name.size() - 2) + ": " + value.mid(1, value.size() - 2);
+        out += i + 1 < keys.size() ? ",\n" : "\n";
+    }
+    out += "}\n";
+    return out;
+}
+
 } // namespace
 
 PluginPackage::PluginPackage(QObject *parent) : QObject(parent)
@@ -112,6 +136,8 @@ void PluginPackage::reload()
     m_id.clear(); m_name.clear(); m_version.clear(); m_author.clear(); m_description.clear();
     m_api = 0;
     m_permissions.clear();
+    m_manifest.clear();
+    m_fieldProblems.clear();
     m_problems.clear();
     m_warnings.clear();
     m_files.clear();
@@ -137,8 +163,10 @@ void PluginPackage::reload()
         done();
         return;
     }
+    const QByteArray manifestData = manifestFile.readAll();
+    m_manifest = QString::fromUtf8(manifestData);
     QJsonParseError parseError;
-    const QJsonDocument doc = QJsonDocument::fromJson(manifestFile.readAll(), &parseError);
+    const QJsonDocument doc = QJsonDocument::fromJson(manifestData, &parseError);
     if (!doc.isObject()) {
         m_problems.append(tr("plugin.json isn't valid JSON: %1").arg(parseError.errorString()));
         done();
@@ -155,29 +183,36 @@ void PluginPackage::reload()
     for (const QJsonValue &p : json.value(QStringLiteral("permissions")).toArray())
         m_permissions.append(p.toString());
 
+    // A problem with one field: in the checks, and beside the field.
+    const auto problem = [this](const char *field, const QString &text) {
+        m_problems.append(text);
+        const QString key = QLatin1String(field);
+        if (!m_fieldProblems.contains(key))
+            m_fieldProblems.insert(key, text);
+    };
     if (!json.contains(QStringLiteral("id")))
         m_warnings.append(tr("plugin.json has no \"id\": the folder's name, “%1”, is used.").arg(m_id));
     if (!kId.match(m_id).hasMatch())
-        m_problems.append(tr("The id “%1” can only have letters, digits, “.”, “-” and “_” (up to 64).").arg(m_id));
+        problem("id", tr("The id “%1” can only have letters, digits, “.”, “-” and “_” (up to 64).").arg(m_id));
     if (m_name.isEmpty() || m_name.size() > 64)
-        m_problems.append(tr("plugin.json needs a \"name\" of 1 to 64 characters."));
+        problem("name", tr("plugin.json needs a \"name\" of 1 to 64 characters."));
     if (m_author.isEmpty() || m_author.size() > 64)
-        m_problems.append(tr("plugin.json needs an \"author\" of 1 to 64 characters: you."));
+        problem("author", tr("plugin.json needs an \"author\" of 1 to 64 characters: you."));
     if (m_description.isEmpty() || m_description.size() > 300)
-        m_problems.append(tr("plugin.json needs a \"description\" of 1 to 300 characters (it has %1).").arg(m_description.size()));
+        problem("description", tr("plugin.json needs a \"description\" of 1 to 300 characters (it has %1).").arg(m_description.size()));
     if (!kVersion.match(m_version).hasMatch())
-        m_problems.append(tr("plugin.json needs a \"version\" like 1.0.0 (it has “%1”).").arg(m_version));
+        problem("version", tr("plugin.json needs a \"version\" like 1.0.0 (it has “%1”).").arg(m_version));
     if (m_api < 1)
-        m_problems.append(tr("plugin.json needs \"api\": 1, the plugin API it's written for."));
+        problem("api", tr("plugin.json needs \"api\": 1, the plugin API it's written for."));
     else if (m_api > kApiVersion)
-        m_problems.append(tr("It's written for plugin API %1; Musica only knows up to %2.").arg(m_api).arg(kApiVersion));
+        problem("api", tr("It's written for plugin API %1; Musica only knows up to %2.").arg(m_api).arg(kApiVersion));
     if (json.contains(QStringLiteral("permissions")) && !json.value(QStringLiteral("permissions")).isArray())
-        m_problems.append(tr("\"permissions\" in plugin.json must be a list, like [\"network\"]."));
+        problem("permissions", tr("\"permissions\" in plugin.json must be a list, like [\"network\"]."));
     for (const QString &p : std::as_const(m_permissions)) {
         if (!kPermissions.contains(p))
-            m_problems.append(tr("Unknown permission “%1”: use network, library or audio.").arg(p));
+            problem("permissions", tr("Unknown permission “%1”: use network, library or audio.").arg(p));
         else if (m_permissions.count(p) > 1)
-            m_problems.append(tr("The permission “%1” is listed twice.").arg(p));
+            problem("permissions", tr("The permission “%1” is listed twice.").arg(p));
     }
 
     // The files: everything but hidden ones, no links, every Lua file compiling.
@@ -303,7 +338,6 @@ QVariantMap PluginPackage::detailProblems() const
 
 QByteArray PluginPackage::entryJson() const
 {
-    // In the order of the catalog's README.
     QJsonObject e;
     e.insert(QStringLiteral("id"), m_id);
     e.insert(QStringLiteral("name"), m_name);
@@ -317,26 +351,12 @@ QByteArray PluginPackage::entryJson() const
     e.insert(QStringLiteral("permissions"), QJsonArray::fromStringList(m_permissions));
     if (!m_screenshot.isEmpty())
         e.insert(QStringLiteral("screenshot"), m_screenshot);
-    // QJsonDocument sorts keys; the catalog doesn't mind, but people read it:
-    // write it in order by hand.
+    // In the README's order, for people reading it.
     static const QStringList order = {
         QStringLiteral("id"), QStringLiteral("name"), QStringLiteral("author"), QStringLiteral("description"),
         QStringLiteral("version"), QStringLiteral("license"), QStringLiteral("homepage"), QStringLiteral("musica"), QStringLiteral("api"), QStringLiteral("permissions"),
         QStringLiteral("screenshot")};
-    QByteArray out = "{\n";
-    bool first = true;
-    for (const QString &key : order) {
-        if (!e.contains(key))
-            continue;
-        if (!first)
-            out += ",\n";
-        first = false;
-        QByteArray value = QJsonDocument(QJsonArray{e.value(key)}).toJson(QJsonDocument::Compact);
-        value = value.mid(1, value.size() - 2); // [x] → x
-        out += "    \"" + key.toUtf8() + "\": " + value;
-    }
-    out += "\n}\n";
-    return out;
+    return orderedJson(e, order, "    ");
 }
 
 QString PluginPackage::entry() const
@@ -352,4 +372,116 @@ QString PluginPackage::saveZip(const QString &file) const
     if (!out.open(QIODevice::WriteOnly) || out.write(m_zip) != m_zip.size())
         return tr("Couldn't save %1: %2").arg(QDir::toNativeSeparators(out.fileName()), out.errorString());
     return {};
+}
+
+QStringList PluginPackage::allPermissions() const
+{
+    return kPermissions;
+}
+
+QString PluginPackage::writeManifest(const QByteArray &json)
+{
+    QFile file(QDir(m_folder).filePath(QStringLiteral("plugin.json")));
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate) || file.write(json) != json.size())
+        return tr("Couldn't save %1: %2").arg(QDir::toNativeSeparators(file.fileName()), file.errorString());
+    file.close();
+    reload();
+    emit musicaPluginsChanged(); // its name or id there may have changed
+    return {};
+}
+
+QString PluginPackage::setField(const QString &key, const QVariant &value)
+{
+    static const QStringList fields = {QStringLiteral("id"), QStringLiteral("name"), QStringLiteral("version"),
+                                       QStringLiteral("author"), QStringLiteral("description"), QStringLiteral("api"),
+                                       QStringLiteral("permissions")};
+    if (m_folder.isEmpty() || !fields.contains(key))
+        return {};
+
+    // plugin.json as it is (a new one if there's none), with the field changed.
+    QJsonObject json;
+    QFile file(QDir(m_folder).filePath(QStringLiteral("plugin.json")));
+    if (file.exists()) {
+        if (!file.open(QIODevice::ReadOnly))
+            return tr("Couldn't read %1: %2").arg(QDir::toNativeSeparators(file.fileName()), file.errorString());
+        const QJsonDocument doc = QJsonDocument::fromJson(file.readAll());
+        if (!doc.isObject())
+            return tr("plugin.json isn't valid JSON: fix it in plugin.json below first.");
+        json = doc.object();
+    }
+    const QJsonValue before = json.value(key);
+    if (key == QLatin1String("permissions")) {
+        QStringList list = value.toStringList();
+        list.removeDuplicates();
+        // In Musica's order, the way they're listed everywhere.
+        std::sort(list.begin(), list.end(), [](const QString &a, const QString &b) {
+            return kPermissions.indexOf(a) < kPermissions.indexOf(b);
+        });
+        json.insert(key, QJsonArray::fromStringList(list));
+    } else if (key == QLatin1String("api")) {
+        bool isNumber = false;
+        const int api = value.toString().trimmed().toInt(&isNumber);
+        if (isNumber)
+            json.insert(key, api);
+        else
+            json.insert(key, value.toString().trimmed()); // the check says what's wrong
+    } else {
+        const QString text = value.toString().trimmed();
+        if (key == QLatin1String("id") && text.isEmpty())
+            json.remove(key);
+        else
+            json.insert(key, text);
+    }
+    if (json.value(key) == before && file.exists())
+        return {};
+
+    // A new id: the catalog details go along (unless the new id has its own),
+    // and what was published was under the old one.
+    const QString oldId = m_id;
+    if (key == QLatin1String("id")) {
+        const QString newId = json.value(key).toString(QFileInfo(m_folder).fileName());
+        Settings settings;
+        const auto keysOf = [&settings](const QString &id) {
+            settings.beginGroup(QStringLiteral("publisher/%1").arg(id));
+            const QStringList keys = settings.childKeys();
+            settings.endGroup();
+            return keys;
+        };
+        if (newId != oldId && !oldId.isEmpty() && keysOf(newId).isEmpty())
+            for (const QString &k : keysOf(oldId))
+                settings.setValue(QStringLiteral("publisher/%1/%2").arg(newId, k),
+                                  settings.value(QStringLiteral("publisher/%1/%2").arg(oldId, k)));
+        if (newId != oldId) {
+            ++m_publishGeneration;
+            m_publishing = false;
+            m_publishStatus.clear();
+            m_publishError.clear();
+            m_pullRequestUrl.clear();
+            emit publishChanged();
+        }
+    }
+
+    static const QStringList order = {QStringLiteral("id"), QStringLiteral("name"), QStringLiteral("version"),
+                                      QStringLiteral("author"), QStringLiteral("description"), QStringLiteral("api"),
+                                      QStringLiteral("permissions")};
+    return writeManifest(orderedJson(json, order, "  "));
+}
+
+QString PluginPackage::saveManifest(const QString &text)
+{
+    if (m_folder.isEmpty())
+        return {};
+    QJsonParseError error;
+    const QByteArray data = text.toUtf8();
+    const QJsonDocument doc = QJsonDocument::fromJson(data, &error);
+    if (error.error != QJsonParseError::NoError) {
+        const int line = int(data.left(error.offset).count('\n')) + 1;
+        return tr("It isn't valid JSON (line %1): %2. Nothing was saved.").arg(line).arg(error.errorString());
+    }
+    if (!doc.isObject())
+        return tr("plugin.json must be an object, in { }. Nothing was saved.");
+    QByteArray out = data;
+    if (!out.endsWith('\n'))
+        out += '\n';
+    return writeManifest(out); // as written: the person chose its layout
 }
