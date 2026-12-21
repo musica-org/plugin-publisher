@@ -1,0 +1,80 @@
+# Builds Musica Plugin Publisher for Windows (MSVC, Qt) on every push and
+# uploads a zip that runs on its own (the exe with Qt's DLLs, plugins and the
+# Visual C++ runtime), as Musica's. Download it from the run's "Artifacts"
+# section.
+name: windows
+
+on:
+  # Pushes that only touch docs don't change the app, so skip the build.
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+  pull_request:
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The same Qt as Musica's CI: newer ones aren't installable by aqtinstall
+  # yet (see Musica's .github/workflows/windows.yml).
+  QT_VERSION: "6.10.2"
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true # Musica, in third_party/musica
+
+      - name: Install Qt
+        # Svg is part of the base install; Network and Widgets are in qtbase.
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          arch: win64_msvc2022_64
+          cache: true
+
+      - name: Set up MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Configure
+        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$env:QT_ROOT_DIR"
+
+      - name: Build
+        run: cmake --build build
+
+      - name: Make the runnable folder
+        # Absolute prefix: Qt's deploy script refuses a relative one.
+        run: cmake --install build --prefix "${{ github.workspace }}/dist/musica-plugin-publisher"
+
+      - name: Check the folder
+        # The Visual C++ runtime, and the TLS backend that talking to GitHub needs.
+        shell: pwsh
+        run: |
+          $dir = 'dist/musica-plugin-publisher'
+          foreach ($file in 'bin/msvcp140.dll', 'bin/vcruntime140.dll', 'bin/vcruntime140_1.dll',
+                            'plugins/tls/qschannelbackend.dll', 'LICENSE', 'CREDITS.md') {
+            if (-not (Test-Path "$dir/$file")) { throw "$file is missing" }
+          }
+
+      - name: Try it
+        # Start it with Qt off the PATH: it must run from its own folder.
+        shell: pwsh
+        run: |
+          $env:PATH = "$env:SystemRoot\system32;$env:SystemRoot"
+          $app = Start-Process dist/musica-plugin-publisher/bin/musica-plugin-publisher.exe -PassThru
+          Start-Sleep 10
+          if ($app.HasExited) { throw "it quit: $($app.ExitCode)" }
+          $app | Stop-Process
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: musica-plugin-publisher-windows-x64
+          path: dist/musica-plugin-publisher

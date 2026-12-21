@@ -11,6 +11,13 @@ the catalog details, sign in with GitHub, and publish: it
 opens a pull request in the catalog with the plugin's files and its entry,
 from your fork of it. Publishing again updates that pull request.
 
+## Download
+Windows: every push to `main` builds a zip that runs on its own, with Qt
+inside. Open the latest run of the
+[windows workflow](https://github.com/musica-org/plugin-publisher/actions/workflows/windows.yml),
+download `musica-plugin-publisher-windows-x64` from its "Artifacts", unzip
+it anywhere and run `bin\musica-plugin-publisher.exe`.
+
 ## Build
 Musica is a git submodule, so clone with it:
 
@@ -29,6 +36,9 @@ cmake --build build
 
 To build against a Musica checkout with changes that aren't pushed yet, add
 `-DMUSICA_SOURCE_DIR=/path/to/musica` to the first command.
+
+On Windows (and macOS), `cmake --install build --prefix <absolute path>`
+makes a folder that runs on its own, with Qt's libraries and plugins in it.
 
 ## License
 MIT, like Musica: see [LICENSE](LICENSE).

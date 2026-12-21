@@ -67,7 +67,9 @@ Decisions:
    entry (done: license, homepage, screenshot and the oldest Musica, unless
    set in the publisher already; its catalog version is shown too).
 6. **Release builds**: Linux tarball (done, by hand), Windows zip from CI, as
-   Musica's.
+   Musica's (the `windows` workflow: `cmake --install` makes a folder with
+   Qt, its TLS backend and the Visual C++ runtime, started once with Qt off
+   the PATH, then uploaded as `musica-plugin-publisher-windows-x64`).
 
 ## Open questions
 - [ ] Remember the sign-in between sessions (in the system's keychain:
