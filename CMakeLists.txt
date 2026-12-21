@@ -97,3 +97,32 @@ set_target_properties(musica-plugin-publisher PROPERTIES
     WIN32_EXECUTABLE TRUE
     MACOSX_BUNDLE TRUE
 )
+
+# Install: on Windows and macOS a folder (or .app) that runs on its own, as
+# Musica's: windeployqt / macdeployqt add Qt's libraries, plugins (the TLS
+# backend for GitHub among them) and the QML modules the UI imports.
+include(GNUInstallDirs)
+install(TARGETS musica-plugin-publisher
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+    BUNDLE DESTINATION .)
+if(WIN32 OR APPLE)
+    set(PUBLISHER_DEPLOY_OPTIONS)
+    if(WIN32)
+        # The Visual C++ runtime goes in as DLLs, instead of the installer that
+        # windeployqt would add for the user to run (as an administrator).
+        set(PUBLISHER_DEPLOY_OPTIONS DEPLOY_TOOL_OPTIONS --no-compiler-runtime)
+        set(CMAKE_INSTALL_SYSTEM_RUNTIME_DESTINATION ${CMAKE_INSTALL_BINDIR})
+        include(InstallRequiredSystemLibraries)
+    endif()
+    qt_generate_deploy_qml_app_script(
+        TARGET musica-plugin-publisher
+        OUTPUT_SCRIPT PUBLISHER_DEPLOY_SCRIPT
+        NO_TRANSLATIONS
+        ${PUBLISHER_DEPLOY_OPTIONS})
+    install(SCRIPT ${PUBLISHER_DEPLOY_SCRIPT})
+endif()
+# The license (MIT wants it in every copy) and the third-party credits, next
+# to bin/ in the Windows folder.
+if(WIN32)
+    install(FILES LICENSE CREDITS.md DESTINATION .)
+endif()
