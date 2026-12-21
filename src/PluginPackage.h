@@ -6,6 +6,7 @@
 #include <QVariantList>
 
 class GitHub;
+class QNetworkAccessManager;
 
 /// The plugin being published: its folder, what its `plugin.json` says, the
 /// checks the catalog makes (and a few more), the zip it's sent as, and the
@@ -66,6 +67,9 @@ class PluginPackage : public QObject
     /// The catalog entry it would send (`entries/<id>.json`): no `download`
     /// or `sha256`, the catalog fills them in when it publishes the zip.
     Q_PROPERTY(QString entry READ entry NOTIFY detailsChanged)
+    /// The version of it in the catalog ("" when it isn't there, or not
+    /// known yet). The details not set here yet are filled in from that entry.
+    Q_PROPERTY(QString catalogVersion READ catalogVersion NOTIFY detailsChanged)
     /// Where the homepage points when it's left empty: the plugin's folder
     /// in the catalog.
     Q_PROPERTY(QString defaultHomepage READ defaultHomepage NOTIFY changed)
@@ -109,6 +113,7 @@ public:
     QVariantMap detailProblems() const;
     QString entry() const;
     QString defaultHomepage() const;
+    QString catalogVersion() const { return m_catalogVersion; }
     bool publishing() const { return m_publishing; }
     QString publishStatus() const { return m_publishStatus; }
     QString publishError() const { return m_publishError; }
@@ -153,6 +158,9 @@ signals:
 private:
     void setDetail(const QString &key, QString &member, const QString &value);
     void loadDetails();
+    /// Reads the plugin's entry in the catalog, if it has one: its version,
+    /// and the details this plugin has none remembered for.
+    void fetchCatalogEntry();
     QString writeManifest(const QByteArray &json);
     void setPublishStatus(const QString &status);
     void publishFailed(const QString &error);
@@ -169,6 +177,8 @@ private:
     QByteArray m_zip;
     QString m_sha256;
     QString m_license, m_homepage, m_screenshot, m_musica;
+    QString m_catalogVersion;
+    QNetworkAccessManager *m_network = nullptr; ///< for fetchCatalogEntry()
     GitHub *m_github = nullptr;
     bool m_publishing = false;
     QString m_publishStatus, m_publishError, m_pullRequestUrl;

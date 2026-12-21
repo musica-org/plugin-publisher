@@ -230,6 +230,11 @@ ApplicationWindow {
             // remembered for the plugin.
             SectionHeading { text: qsTr("details"); topPadding: Theme.get("Publisher.section.top", 16) }
             Line { text: qsTr("The first ones are the plugin's plugin.json: a change is saved in it when you press Enter or leave the field, and the plugin is checked again. The catalog details after them are only for the catalog, and remembered for this plugin.") }
+            Line {
+                visible: Package.catalogVersion !== ""
+                text: qsTr("%1 is in the catalog at version %2: the catalog details not set here are taken from its entry, and publishing needs a higher version.")
+                      .arg(Package.name).arg(Package.catalogVersion)
+            }
             Repeater {
                 model: [
                     { key: "id", label: qsTr("id"), hint: qsTr("letters, digits, \".\", \"-\" and \"_\"; empty: the folder's name"), manifest: true },

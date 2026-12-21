@@ -11,6 +11,9 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QNetworkRequest>
 #include <QRegularExpression>
 #include <QUrl>
 
@@ -304,6 +307,48 @@ void PluginPackage::loadDetails()
     m_homepage = settings.value(group + QStringLiteral("homepage")).toString();
     m_screenshot = settings.value(group + QStringLiteral("screenshot")).toString();
     m_musica = settings.value(group + QStringLiteral("musica"), QStringLiteral(MUSICA_VERSION)).toString();
+    m_catalogVersion.clear();
+    fetchCatalogEntry();
+}
+
+void PluginPackage::fetchCatalogEntry()
+{
+    const QString id = m_id;
+    if (id.isEmpty())
+        return;
+    if (!m_network)
+        m_network = new QNetworkAccessManager(this);
+    // The catalog is public: its entries are read without signing in.
+    QNetworkRequest request(QUrl(QStringLiteral("https://raw.githubusercontent.com/musica-org/plugins/master/entries/%1.json")
+                                     .arg(QString::fromLatin1(QUrl::toPercentEncoding(id)))));
+    request.setTransferTimeout(15000);
+    QNetworkReply *reply = m_network->get(request);
+    connect(reply, &QNetworkReply::finished, this, [this, reply, id] {
+        reply->deleteLater();
+        if (id != m_id || reply->error() != QNetworkReply::NoError) // another plugin now, or not in the catalog
+            return;
+        const QJsonObject entry = QJsonDocument::fromJson(reply->readAll()).object();
+        if (entry.value(QStringLiteral("id")).toString() != id)
+            return;
+        m_catalogVersion = entry.value(QStringLiteral("version")).toString();
+
+        // What was set here for this plugin wins over the catalog's.
+        const Settings settings;
+        const QString group = QStringLiteral("publisher/%1/").arg(id);
+        const auto fill = [&](const QString &key, QString &member) {
+            QString value = entry.value(key).toString().trimmed();
+            if (settings.contains(group + key) || value.isEmpty())
+                return;
+            if (key == QLatin1String("homepage") && value == defaultHomepage())
+                value.clear(); // the default already
+            setDetail(key, member, value);
+        };
+        fill(QStringLiteral("license"), m_license);
+        fill(QStringLiteral("homepage"), m_homepage);
+        fill(QStringLiteral("screenshot"), m_screenshot);
+        fill(QStringLiteral("musica"), m_musica);
+        emit detailsChanged();
+    });
 }
 
 void PluginPackage::setDetail(const QString &key, QString &member, const QString &value)

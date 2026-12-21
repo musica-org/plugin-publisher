@@ -64,7 +64,8 @@ Decisions:
 4. **Changing plugin.json** (done): its fields in the details, the
    permissions as boxes, and the file itself in an editor.
 5. **Filling in the details of a plugin already in the catalog** from its
-   entry (license, homepage, screenshot).
+   entry (done: license, homepage, screenshot and the oldest Musica, unless
+   set in the publisher already; its catalog version is shown too).
 6. **Release builds**: Linux tarball (done, by hand), Windows zip from CI, as
    Musica's.
 
